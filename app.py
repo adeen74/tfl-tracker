@@ -7,6 +7,8 @@ from datetime import datetime
 
 import requests
 from flask import Flask, Response, jsonify, send_from_directory
+from flask import request as flask_request
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, generate_latest
 
 app = Flask(__name__, static_folder="static")
 
@@ -21,6 +23,17 @@ logger = logging.getLogger("tfl-tracker")
 
 # What we last saw from the TfL feed (reported by /health)
 feed_state = {"ok": None, "last_success": None, "last_error": None}
+
+# Prometheus metrics (scraped from /metrics)
+FEED_FETCHES = Counter(
+    "tfl_feed_fetch_total", "Fetches from the TfL feed", ["result"]
+)
+DISRUPTED_LINES = Gauge(
+    "tfl_lines_disrupted", "Lines currently without good service"
+)
+HTTP_REQUESTS = Counter(
+    "http_requests_total", "HTTP requests", ["method", "endpoint", "status"]
+)
 
 
 def init_db():
@@ -101,10 +114,15 @@ def live_status():
         feed_state["ok"] = True
         feed_state["last_success"] = datetime.now().isoformat()
         logger.info("live status fetched lines=%d", len(results))
+        FEED_FETCHES.labels(result="success").inc()
+        DISRUPTED_LINES.set(
+            sum(1 for line in results if line.get("status") != "Good Service")
+        )
         return jsonify(results)
     except requests.exceptions.RequestException as error:
         feed_state["ok"] = False
         feed_state["last_error"] = datetime.now().isoformat()
+        FEED_FETCHES.labels(result="failure").inc()
         logger.warning(
             "TfL feed failed, serving stored data error_type=%s", type(error).__name__
         )
@@ -119,6 +137,21 @@ def live_status():
             fallback_list.append({"line": row[0], "status": row[1]})
 
         return jsonify(fallback_list)
+
+
+@app.after_request
+def count_request(response):
+    HTTP_REQUESTS.labels(
+        method=flask_request.method,
+        endpoint=flask_request.endpoint or "unknown",
+        status=response.status_code,
+    ).inc()
+    return response
+
+
+@app.route("/metrics")
+def metrics():
+    return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
 
 
 @app.route("/health")
