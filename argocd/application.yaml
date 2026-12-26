@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tfl-tracker
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adeen74/tfl-tracker.git
+    targetRevision: main
+    path: charts/tfl-tracker
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
