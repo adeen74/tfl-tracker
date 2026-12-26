@@ -1,0 +1,6 @@
+apiVersion: v2
+name: tfl-tracker
+description: London Underground delay tracker
+type: application
+version: 0.1.0
+appVersion: "1.0"
