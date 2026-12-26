@@ -1,0 +1,18 @@
+image:
+  repository: tfl-tracker
+  tag: local
+  pullPolicy: IfNotPresent
+
+# Overridden at install time (--set tflAppKey=...), never commit a real key
+tflAppKey: "PASTE_YOUR_API_KEY_HERE"
+
+service:
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
