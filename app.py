@@ -1,5 +1,6 @@
 # app.py
 
+import logging
 import os
 import sqlite3
 from datetime import datetime
@@ -11,6 +12,15 @@ app = Flask(__name__, static_folder="static")
 
 DB_FILE = "tfl_history.db"
 TFL_APP_KEY = os.environ.get("TFL_APP_KEY", "PASTE_YOUR_API_KEY_HERE")
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("tfl-tracker")
+
+# What we last saw from the TfL feed (reported by /health)
+feed_state = {"ok": None, "last_success": None, "last_error": None}
 
 
 def init_db():
@@ -28,6 +38,9 @@ def init_db():
 
     connection.commit()
     connection.close()
+
+
+init_db()
 
 
 def parse_line_statuses(data):
@@ -85,8 +98,16 @@ def live_status():
     try:
         results = fetch_live_status()
         save_to_history(results)
+        feed_state["ok"] = True
+        feed_state["last_success"] = datetime.now().isoformat()
+        logger.info("live status fetched lines=%d", len(results))
         return jsonify(results)
-    except requests.exceptions.RequestException:
+    except requests.exceptions.RequestException as error:
+        feed_state["ok"] = False
+        feed_state["last_error"] = datetime.now().isoformat()
+        logger.warning(
+            "TfL feed failed, serving stored data error_type=%s", type(error).__name__
+        )
         connection = sqlite3.connect(DB_FILE)
         cursor = connection.cursor()
         cursor.execute("SELECT line_name, status FROM disruptions ORDER BY checked_at DESC LIMIT 11")
@@ -98,6 +119,40 @@ def live_status():
             fallback_list.append({"line": row[0], "status": row[1]})
 
         return jsonify(fallback_list)
+
+
+@app.route("/health")
+def health():
+    database_ok = True
+    try:
+        connection = sqlite3.connect(DB_FILE)
+        connection.execute("SELECT 1")
+        connection.close()
+    except sqlite3.Error:
+        database_ok = False
+
+    if feed_state["ok"] is None:
+        feed = "unknown"
+    elif feed_state["ok"]:
+        feed = "ok"
+    else:
+        feed = "failing"
+
+    if not database_ok:
+        status = "error"
+    elif feed == "failing":
+        status = "degraded"
+    else:
+        status = "ok"
+
+    body = {
+        "status": status,
+        "database": "ok" if database_ok else "error",
+        "feed": feed,
+        "last_feed_success": feed_state["last_success"],
+        "last_feed_error": feed_state["last_error"],
+    }
+    return jsonify(body), (200 if database_ok else 503)
 
 
 @app.route("/api/history")
@@ -172,5 +227,4 @@ def summary():
 
 
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
