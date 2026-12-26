@@ -1,10 +1,11 @@
 # app.py
 
-from flask import Flask, jsonify, send_from_directory, Response
-import sqlite3
-import requests
 import os
+import sqlite3
 from datetime import datetime
+
+import requests
+from flask import Flask, Response, jsonify, send_from_directory
 
 app = Flask(__name__, static_folder="static")
 
@@ -163,8 +164,8 @@ def summary():
                 counts[line_name] = 1
 
     summary_list = []
-    for line_name in counts:
-        one_summary = {"line": line_name, "disruption_count": counts[line_name]}
+    for line_name, disruption_count in counts.items():
+        one_summary = {"line": line_name, "disruption_count": disruption_count}
         summary_list.append(one_summary)
 
     return jsonify(summary_list)
@@ -172,4 +173,4 @@ def summary():
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
