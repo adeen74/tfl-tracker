@@ -451,3 +451,24 @@ passes on a clean machine and not only on my laptop.
 - [x] Day 7 — My Lines filter, live-updating tab title/favicon
 - [x] Day 8 — Containerized with Docker
 - [x] Day 9 — GitHub Actions CI running pytest on every push
+
+## DevOps and observability
+
+This project is also where I practise the tooling around an app, not just the app itself. All of it runs locally and for free.
+
+- **CI (GitHub Actions):** every pull request runs ruff linting, 18 pytest tests (99% coverage; the build fails below 90%) and a Docker build.
+- **Container:** gunicorn, a non-root user, and a `/health` endpoint with a Docker healthcheck.
+- **Terraform (`infra/`):** defines the container with the Docker provider. The API key is a sensitive variable and state files are gitignored.
+- **Kubernetes (`charts/tfl-tracker/`):** a Helm chart tested on a local kind cluster. It has readiness and liveness probes on `/health`, a non-root security context, and the API key held in a Kubernetes Secret. Tested with install, upgrade and rollback.
+- **GitOps (`argocd/`):** an Argo CD Application watches this repo and syncs the chart automatically, with prune and self-heal enabled.
+- **Monitoring (`monitoring/`):** the app exposes Prometheus metrics at `/metrics` (feed fetch results, lines currently disrupted, HTTP requests by endpoint). Prometheus scrapes them and Grafana shows a provisioned dashboard.
+
+Run the monitoring stack:
+
+```bash
+docker compose -f monitoring/docker-compose.yml up -d --build
+```
+
+Then open Grafana at http://localhost:3000 and Prometheus at http://localhost:9090. Grafana runs with anonymous access for local demo use only.
+
+![Grafana dashboard showing live TfL disruption, feed fetches and request rates](docs/grafana-dashboard.png)
